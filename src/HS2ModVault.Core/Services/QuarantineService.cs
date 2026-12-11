@@ -237,6 +237,59 @@ public sealed class QuarantineService
         return new RestoreResult(batchId, dryRun, restored, skipped, messages);
     }
 
+    public async Task<RestoreResult> RestoreSingleEntryAsync(
+    string gameRootPath,
+    string batchId,
+    string targetRelativePath,
+    bool dryRun = true,
+    CancellationToken ct = default)
+{
+    var qRoot = GetQuarantineRoot(gameRootPath);
+    var batchDir = Path.Combine(qRoot, batchId);
+    var manifestPath = Path.Combine(batchDir, ManifestFileName);
+
+    if (!File.Exists(manifestPath))
+        return new RestoreResult(batchId, dryRun, 0, 1, new[] { $"Manifest not found: {manifestPath}" });
+
+    var json = await File.ReadAllTextAsync(manifestPath, ct);
+    var manifest = JsonSerializer.Deserialize<QuarantineBatchManifest>(json, JsonOptions);
+    if (manifest is null)
+        return new RestoreResult(batchId, dryRun, 0, 1, new[] { "Invalid undo_manifest.json." });
+
+    int idx = manifest.Entries.FindIndex(e =>
+        e.RestoredAtUtc is null &&
+        e.RelativePath.Equals(targetRelativePath, StringComparison.OrdinalIgnoreCase));
+
+    if (idx < 0)
+        return new RestoreResult(batchId, dryRun, 0, 1, new[] { $"Active entry not found: {targetRelativePath}" });
+
+    var entry = manifest.Entries[idx];
+    var quarantinedPath = Path.Combine(batchDir, entry.QuarantinedRelativePath);
+    if (!File.Exists(quarantinedPath))
+        return new RestoreResult(batchId, dryRun, 0, 1, new[] { $"Missing in vault: {entry.RelativePath}" });
+
+    if (File.Exists(entry.OriginalFullPath))
+        return new RestoreResult(batchId, dryRun, 0, 1, new[] { $"Destination already exists: {entry.RelativePath}" });
+
+    if (dryRun)
+        return new RestoreResult(batchId, true, 1, 0, new[] { $"[Dry-Run Restore] {entry.RelativePath}" });
+
+    var currentHash = await ComputeSha256Async(quarantinedPath, ct);
+    if (!string.Equals(currentHash, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+        return new RestoreResult(batchId, false, 0, 1, new[] { $"Hash mismatch for {entry.RelativePath}" });
+
+    var targetDir = Path.GetDirectoryName(entry.OriginalFullPath);
+    if (!string.IsNullOrEmpty(targetDir))
+        Directory.CreateDirectory(targetDir);
+
+    File.Move(quarantinedPath, entry.OriginalFullPath);
+    manifest.Entries[idx] = entry with { RestoredAtUtc = DateTimeOffset.UtcNow };
+    await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions), ct);
+    PruneEmptyDirectories(Path.Combine(batchDir, "files"));
+
+    return new RestoreResult(batchId, false, 1, 0, new[] { $"[Restored] {entry.RelativePath}" });
+}
+
     private static bool IsPathInsideRoot(string fullPath, string fullRoot)
     {
         var rootWithSep = fullRoot.EndsWith(Path.DirectorySeparatorChar)

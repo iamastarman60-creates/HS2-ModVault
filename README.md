@@ -21,6 +21,7 @@ Reads HS2 character cards (`【AIS_Chara】`), coordinate cards (`【AIS_Clothes
 * Cross-references `UserData\` against `mods\` (including Sideloader GUIDs, UncensorSelector sub-GUIDs, and `.unity3d` assetbundles)
 * Surfaces **Used vs. Unused Mods** sorted by size to identify dead weight
 * **Drag-and-Drop Missing Mod Checker:** drop any card or scene PNG to see installed mods vs. missing GUIDs
+* **Idle Asset Auto-Recovery:** automatically sweeps Quarantine, inactive Profile MasterMods, disabled files (`.zipmod_` / `.dl_`), and loose backup folders inside your HS2 directory to activate missing mods/plugins in 1 click
 
 ### 3. Zero-Copy Profile Switcher & Scene Suitcase Packer
 * Switch between `Full (Master)`, `UsedOnly`, `LightweightHScene`, and `StudioFocus` profiles in milliseconds without copying gigabytes of mods
@@ -45,7 +46,7 @@ HS2ModVault.Cli.exe undo "D:\Games\HoneySelect2DX" <BatchId> --apply
 
 # Used vs. Unused mod report & single PNG check
 HS2ModVault.Cli.exe usage "D:\Games\HoneySelect2DX" --top 25
-HS2ModVault.Cli.exe check "D:\Games\HoneySelect2DX" "path\to\scene.png"
+HS2ModVault.Cli.exe check "D:\Games\HoneySelect2DX" "path\to\scene.png" --recover --apply
 
 # Pack a Studio scene + required mods into a portable .zip
 HS2ModVault.Cli.exe pack "D:\Games\HoneySelect2DX" "path\to\scene.png" --out SceneSuitcase.zip --apply

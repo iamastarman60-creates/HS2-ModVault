@@ -237,26 +237,52 @@ internal static class Program
 
     private static async Task<int> RunCheckCardAsync(string[] args)
     {
-        if (args.Length < 2) { Console.Error.WriteLine("Usage: HS2ModVault.Cli check \"<HS2InstallPath>\" \"<CardOrScene.png>\""); return 1; }
+        if (args.Length < 2)
+        {
+            Console.Error.WriteLine("Usage: HS2ModVault.Cli check \"<HS2InstallPath>\" \"<CardOrScene.png>\" [--recover] [--apply]");
+            return 1;
+        }
+
+        string rootPath = args[0];
+        string pngPath = args[1];
+        bool recover = args.Skip(2).Any(a => a.Equals("--recover", StringComparison.OrdinalIgnoreCase));
+        bool apply = args.Skip(2).Any(a => a.Equals("--apply", StringComparison.OrdinalIgnoreCase));
 
         var analyzer = new ModUsageAnalyzer();
-        var result = await analyzer.CheckSingleFileAsync(args[0], args[1]);
+        var result = await analyzer.CheckSingleFileAsync(rootPath, pngPath);
+
+        var recoveryService = new IdleAssetRecoveryService();
+        var idleIndex = await recoveryService.BuildIdleIndexAsync(rootPath);
+        var idleScan = recoveryService.MatchMissingAssets(rootPath, result, idleIndex);
+
         var c = result.Card;
+        Console.WriteLine($"=== Missing Mod & Idle Recovery Check: {Path.GetFileName(c.FilePath)} ===");
+        Console.WriteLine($"  Type        : {c.AssetType}{(c.EmbeddedCharacterCount > 0 ? $" ({c.EmbeddedCharacterCount} embedded chara)" : "")}");
+        Console.WriteLine($"  Name        : {c.DisplayName}");
+        Console.WriteLine($"  Present     : {result.PresentMods.Count} mod(s)");
+        Console.WriteLine($"  Found Idle  : {idleScan.RecoverableAssets.Count} recoverable mod/plugin(s) on disk");
+        Console.WriteLine($"  Missing     : {idleScan.TrulyMissingModGuids.Count} mod GUID(s) not found anywhere in HS2 folder");
+        Console.WriteLine($"  KKEx Plugins: {result.KkExPlugins.Count} block(s)\n");
 
-        Console.WriteLine($"=== Missing Mod Check: {Path.GetFileName(c.FilePath)} ===");
-        Console.WriteLine($"  Type    : {c.AssetType}{(c.EmbeddedCharacterCount > 0 ? $" ({c.EmbeddedCharacterCount} embedded chara)" : "")}");
-        Console.WriteLine($"  Name    : {c.DisplayName}");
-        Console.WriteLine($"  Present : {result.PresentMods.Count} mod(s)");
-        Console.WriteLine($"  Missing : {result.MissingGuids.Count} GUID(s)");
-        Console.WriteLine($"  Plugins : {result.KkExPlugins.Count} KKEx plugin block(s)\n");
-
-        if (result.MissingGuids.Count > 0)
+        if (idleScan.RecoverableAssets.Count > 0)
         {
-            WriteColored("--- MISSING MOD GUIDs ---", ConsoleColor.Red);
-            foreach (var g in result.MissingGuids) Console.WriteLine($"  [MISSING] {g}");
+            WriteColored("--- FOUND IDLE IN GAME DIRECTORY (RECOVERABLE!) ---", ConsoleColor.Cyan);
+            foreach (var r in idleScan.RecoverableAssets)
+            {
+                Console.WriteLine($"  [{r.Kind} | {r.SourceType}] {r.MissingId}");
+                Console.WriteLine($"      Found : {r.FoundRelativePath} ({FormatBytes(r.SizeBytes)})");
+                Console.WriteLine($"      Action: {r.ActionDescription}");
+            }
             Console.WriteLine();
         }
-        else
+
+        if (idleScan.TrulyMissingModGuids.Count > 0)
+        {
+            WriteColored("--- TRULY MISSING MOD GUIDs ---", ConsoleColor.Red);
+            foreach (var g in idleScan.TrulyMissingModGuids) Console.WriteLine($"  [MISSING] {g}");
+            Console.WriteLine();
+        }
+        else if (idleScan.RecoverableAssets.Count == 0)
         {
             WriteColored("All referenced Sideloader/Uncensor/KKEx mod GUIDs are installed!", ConsoleColor.Green);
         }
@@ -264,6 +290,25 @@ internal static class Program
         Console.WriteLine("--- PRESENT MODS ---");
         foreach (var m in result.PresentMods)
             Console.WriteLine($"  [OK] {m.Guid} -> {m.ModRelativePath} ({FormatBytes(m.SizeBytes)})");
+
+        if (recover)
+        {
+            Console.WriteLine();
+            if (idleScan.RecoverableAssets.Count == 0)
+            {
+                Console.WriteLine("No idle assets available to recover.");
+                return 0;
+            }
+
+            var exec = await recoveryService.ActivateAsync(rootPath, idleScan.RecoverableAssets, dryRun: !apply);
+            Console.WriteLine($"=== Idle Asset Recovery [{(exec.IsDryRun ? "DRY-RUN" : "ACTIVATED")}] ===");
+            Console.WriteLine($"  Activated: {exec.ActivatedCount}, Skipped: {exec.SkippedCount}");
+            foreach (var msg in exec.Messages)
+                Console.WriteLine($"  {msg}");
+
+            if (exec.IsDryRun)
+                Console.WriteLine("\nDry-run only. Re-run with --recover --apply to activate these idle files.");
+        }
 
         return 0;
     }
@@ -419,7 +464,7 @@ internal static class Program
               HS2ModVault.Cli quarantine "<HS2Path>" [--rule MOD-001] [--dry-run | --apply]
               HS2ModVault.Cli undo "<HS2Path>" [--list | <BatchId> [--apply]]
               HS2ModVault.Cli usage "<HS2Path>" [--threads N] [--top 25] [--json path]
-              HS2ModVault.Cli check "<HS2Path>" "<CardOrScene.png>"
+              HS2ModVault.Cli check "<HS2Path>" "<CardOrScene.png>" [--recover] [--apply]
               HS2ModVault.Cli pack "<HS2Path>" "<SceneOrCard.png>" [--out suitcase.zip] [--dry-run | --apply]
               HS2ModVault.Cli profile "<HS2Path>" status
               HS2ModVault.Cli profile "<HS2Path>" init [--dry-run | --apply]

@@ -83,7 +83,7 @@ public sealed class ModArchiveScanner
         return (ordered, findings);
     }
 
-    private static ModArchiveInfo InspectArchive(string filePath, string modsRoot)
+    public static ModArchiveInfo InspectArchive(string filePath, string modsRoot)
     {
         var relPath = Path.GetRelativePath(modsRoot, filePath);
         long size = 0;

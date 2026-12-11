@@ -89,7 +89,9 @@ public sealed record SingleCardCheckResult(
     ParsedCardInfo Card,
     IReadOnlyList<SingleCardModMatch> PresentMods,
     IReadOnlyList<string> MissingGuids,
-    IReadOnlyList<string> KkExPlugins
+    IReadOnlyList<string> KkExPlugins,
+    IReadOnlyList<RecoverableAssetMatch>? RecoverableIdleAssets = null,
+    IReadOnlyList<string>? UnmatchedKkExPlugins = null
 )
 {
     public bool AllDependenciesPresent => MissingGuids.Count == 0;

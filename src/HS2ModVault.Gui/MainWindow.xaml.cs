@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly QuarantineService _quarantineService = new();
     private readonly ProfileService _profileService = new();
     private readonly ScenePackerService _packerService = new();
+    private readonly IdleAssetRecoveryService _recoveryService = new();
 
     private readonly List<FindingRowVm> _allFindings = new();
     private readonly ObservableCollection<FindingRowVm> _visibleFindings = new();
@@ -29,12 +30,14 @@ public partial class MainWindow : Window
     private readonly List<ModUsageRowVm> _allUsageRows = new();
     private readonly ObservableCollection<ModUsageRowVm> _visibleUsageRows = new();
 
+    private readonly ObservableCollection<IdleMatchRowVm> _idleMatches = new();
     private readonly ObservableCollection<ProfileRowVm> _profiles = new();
     private readonly ObservableCollection<VaultBatchVm> _vaultBatches = new();
 
     private AuditReport? _lastReport;
     private UsageAnalysisReport? _lastUsageReport;
     private IReadOnlyList<ModArchiveInfo>? _cachedModsForDropCheck;
+    private IdleAssetIndex? _cachedIdleIndex;
     private string? _lastDroppedPngPath;
     private List<string> _lastCardMissingGuids = new();
 
@@ -46,6 +49,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         FindingsGrid.ItemsSource = _visibleFindings;
         UsageGrid.ItemsSource = _visibleUsageRows;
+        IdleFoundItemsControl.ItemsSource = _idleMatches;
         ProfilesGrid.ItemsSource = _profiles;
         VaultGrid.ItemsSource = _vaultBatches;
 
@@ -117,6 +121,7 @@ public partial class MainWindow : Window
             PathTextBox.Text = dlg.FolderName;
             SaveLastPath(dlg.FolderName);
             _cachedModsForDropCheck = null;
+            _cachedIdleIndex = null;
             RefreshVault();
             RefreshProfiles();
         }
@@ -196,6 +201,8 @@ public partial class MainWindow : Window
         UsageScanButton.IsEnabled = !busy;
         BuildProfileButton.IsEnabled = !busy;
         PackSuitcaseButton.IsEnabled = !busy;
+        PreviewIdleButton.IsEnabled = !busy;
+        ActivateIdleButton.IsEnabled = !busy;
         if (busy)
         {
             ScanProgressBar.Value = 0;
@@ -475,6 +482,7 @@ public partial class MainWindow : Window
         {
             var manifest = await _quarantineService.ExecuteAsync(path, requests, "GUI Reversible Quarantine");
             _cachedModsForDropCheck = null;
+            _cachedIdleIndex = null;
             MessageBox.Show(this, $"Moved {manifest.Entries.Count} file(s) into reversible Quarantine.\n\nBatch ID: {manifest.BatchId}", "Quarantine Complete", MessageBoxButton.OK, MessageBoxImage.Information);
 
             ClearSelection_Click(this, new RoutedEventArgs());
@@ -487,7 +495,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // --- Drop PNG & Scene Suitcase Packer ---
+    // --- Drop PNG, Idle Asset Auto-Recovery & Scene Suitcase Packer ---
 
     private void DropZone_DragEnter(object sender, DragEventArgs e)
     {
@@ -532,7 +540,7 @@ public partial class MainWindow : Window
         }
 
         _lastDroppedPngPath = pngPath;
-        StatusText.Text = $"Checking {Path.GetFileName(pngPath)}...";
+        StatusText.Text = $"Checking {Path.GetFileName(pngPath)} & scanning idle folders...";
         LoadCardThumbnail(pngPath);
 
         try
@@ -544,30 +552,97 @@ public partial class MainWindow : Window
                 _cachedModsForDropCheck = mods;
             }
 
+            _cachedIdleIndex ??= await _recoveryService.BuildIdleIndexAsync(rootPath);
+
             var result = await _usageAnalyzer.CheckSingleFileAsync(rootPath, pngPath, _cachedModsForDropCheck);
+            var idleScan = _recoveryService.MatchMissingAssets(rootPath, result, _cachedIdleIndex);
             var c = result.Card;
 
             DropTitleText.Text = $"{c.DisplayName}  [{c.AssetType}]";
             DropSubText.Text = $"{Path.GetFileName(c.FilePath)} • {FormatBytes(c.SizeBytes)} • {result.KkExPlugins.Count} KKEx plugins"
                 + (c.EmbeddedCharacterCount > 0 ? $" • {c.EmbeddedCharacterCount} embedded characters" : "");
 
-            _lastCardMissingGuids = result.MissingGuids.ToList();
-            MissingHeaderText.Text = $"MISSING MOD GUIDs ({result.MissingGuids.Count})";
-            CardMissingList.ItemsSource = result.MissingGuids.Count > 0
-                ? result.MissingGuids
-                : new[] { "All referenced mods are installed!" };
+            _idleMatches.Clear();
+            foreach (var match in idleScan.RecoverableAssets)
+                _idleMatches.Add(new IdleMatchRowVm(match));
+
+            IdleFoundHeaderText.Text = $"FOUND IDLE IN GAME FOLDER ({_idleMatches.Count})";
+
+            _lastCardMissingGuids = idleScan.TrulyMissingModGuids.ToList();
+            MissingHeaderText.Text = $"TRULY MISSING MOD GUIDs ({idleScan.TrulyMissingModGuids.Count})";
+            CardMissingList.ItemsSource = idleScan.TrulyMissingModGuids.Count > 0
+                ? idleScan.TrulyMissingModGuids
+                : new[] { _idleMatches.Count > 0 ? "All missing mods were found idle above!" : "All referenced mods are installed!" };
 
             long packBytes = result.PresentMods.Sum(p => p.SizeBytes) + c.SizeBytes;
             PresentHeaderText.Text = $"INSTALLED MODS TO PACK ({result.PresentMods.Count} mods • {FormatBytes(packBytes)})";
             CardPresentGrid.ItemsSource = result.PresentMods.Select(p => new CardPresentVm(p)).ToList();
 
-            StatusText.Text = result.AllDependenciesPresent
-                ? $"Check complete: All {result.PresentMods.Count} mods present"
-                : $"Check complete: {result.MissingGuids.Count} missing GUID(s)";
+            StatusText.Text = _idleMatches.Count > 0
+                ? $"Found {_idleMatches.Count} idle recoverable mod/plugin(s) on disk!"
+                : (idleScan.TrulyMissingModGuids.Count == 0
+                    ? $"Check complete: All {result.PresentMods.Count} mods present"
+                    : $"Check complete: {idleScan.TrulyMissingModGuids.Count} missing GUID(s)");
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Card Check Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void PreviewIdleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _idleMatches.Where(m => m.IsSelected).Select(m => m.Match).ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(this, "No idle assets selected.", "Idle Recovery Dry-Run", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dry = await _recoveryService.ActivateAsync(PathTextBox.Text.Trim(), selected, dryRun: true);
+        var text = "DRY-RUN PREVIEW — ZERO FILES MODIFIED\n\n" + string.Join("\n", dry.Messages);
+        MessageBox.Show(this, text, "Idle Asset Activation Preview", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void ActivateIdleButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _idleMatches.Where(m => m.IsSelected).Select(m => m.Match).ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(this, "No idle assets selected.", "Activate Idle Assets", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var path = PathTextBox.Text.Trim();
+        var dry = await _recoveryService.ActivateAsync(path, selected, dryRun: true);
+        var confirmMsg = $"Activate {dry.ActivatedCount} idle mod/plugin(s)?\n\n" +
+                         string.Join("\n", dry.Messages.Take(15)) +
+                         (dry.Messages.Count > 15 ? $"\n... (+{dry.Messages.Count - 15} more)" : "") +
+                         "\n\nProceed?";
+
+        if (MessageBox.Show(this, confirmMsg, "Confirm Idle Asset Recovery", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var exec = await _recoveryService.ActivateAsync(path, selected, dryRun: false);
+            _cachedModsForDropCheck = null;
+            _cachedIdleIndex = null;
+            RefreshVault();
+
+            MessageBox.Show(
+                this,
+                $"Activated: {exec.ActivatedCount}\nSkipped: {exec.SkippedCount}\n\n" + string.Join("\n", exec.Messages.Take(15)),
+                "Idle Assets Activated",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+
+            if (!string.IsNullOrWhiteSpace(_lastDroppedPngPath) && File.Exists(_lastDroppedPngPath))
+                await RunDropCheckAsync(_lastDroppedPngPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Activation Failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -698,6 +773,7 @@ public partial class MainWindow : Window
                 return;
 
             var msg = _profileService.InitializeVault(path, dryRun: false);
+            _cachedIdleIndex = null;
             MessageBox.Show(this, msg, "Profile Vault Ready", MessageBoxButton.OK, MessageBoxImage.Information);
             RefreshProfiles();
         }
@@ -717,6 +793,8 @@ public partial class MainWindow : Window
                 return;
 
             var msg = _profileService.RevertToStandardMods(path, dryRun: false);
+            _cachedModsForDropCheck = null;
+            _cachedIdleIndex = null;
             MessageBox.Show(this, msg, "Reverted", MessageBoxButton.OK, MessageBoxImage.Information);
             RefreshProfiles();
         }
@@ -808,6 +886,7 @@ public partial class MainWindow : Window
         {
             var msg = _profileService.SwitchProfile(path, vm.Name, dryRun: false);
             _cachedModsForDropCheck = null;
+            _cachedIdleIndex = null;
             StatusText.Text = msg;
             RefreshProfiles();
         }
@@ -853,6 +932,7 @@ public partial class MainWindow : Window
 
         var result = await _quarantineService.RestoreBatchAsync(path, batchVm.BatchId, dryRun: false);
         _cachedModsForDropCheck = null;
+        _cachedIdleIndex = null;
         MessageBox.Show(this, $"Restored {result.RestoredCount} file(s). Skipped: {result.SkippedCount}.", "Restore Complete", MessageBoxButton.OK, MessageBoxImage.Information);
         RefreshVault();
     }
@@ -998,6 +1078,31 @@ public sealed class CardPresentVm
         ModRelativePath = match.ModRelativePath ?? match.ModName ?? string.Empty;
         SizeDisplay = MainWindow.FormatBytes(match.SizeBytes);
     }
+}
+
+public sealed class IdleMatchRowVm : INotifyPropertyChanged
+{
+    private bool _isSelected = true;
+    public RecoverableAssetMatch Match { get; }
+    public string MissingId => Match.MissingId;
+    public string FoundRelativePath => Match.FoundRelativePath;
+    public string KindBadge => $"[{Match.Kind} • {Match.SourceType}]";
+    public string ActionSummary => $"{Match.ActionDescription} ({MainWindow.FormatBytes(Match.SizeBytes)})";
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public IdleMatchRowVm(RecoverableAssetMatch match) => Match = match;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 public sealed class ProfileRowVm
