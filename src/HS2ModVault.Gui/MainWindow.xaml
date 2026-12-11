@@ -1,0 +1,533 @@
+<Window x:Class="HS2ModVault.Gui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="HS2 ModVault &amp; Dependency Doctor v1.0"
+        Height="860" Width="1340" MinHeight="680" MinWidth="1060"
+        Background="{StaticResource BgWindow}"
+        Foreground="{StaticResource TextPrimary}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header & Install Path Bar -->
+        <Border Grid.Row="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="HS2 ModVault &amp; Doctor" FontSize="17" FontWeight="Bold" />
+                    <TextBlock Text="v1.0 • Doctor • Usage Cleaner • Zero-Copy Profiles • Suitcase Packer" FontSize="11" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
+
+                <TextBox x:Name="PathTextBox" Grid.Column="1" Margin="0,0,10,0"
+                         ToolTip="Select your Honey Select 2 DX root folder (containing HoneySelect2.exe and mods\)" />
+
+                <Button Grid.Column="2" Content="Browse..." Margin="0,0,8,0" Click="BrowseButton_Click" />
+                <Button x:Name="ScanButton" Grid.Column="3" Content="Run Health Audit" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="ScanButton_Click" />
+                <Button x:Name="UsageScanButton" Grid.Column="4" Content="Scan Card/Mod Usage" Click="UsageScanButton_Click" />
+            </Grid>
+        </Border>
+
+        <!-- Progress Strip -->
+        <Grid Grid.Row="1" Margin="0,10,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ProgressBar x:Name="ScanProgressBar" Grid.Column="0" Height="6" Minimum="0" Maximum="100" Value="0"
+                         Background="#1F242D" Foreground="{StaticResource AccentBlue}" BorderThickness="0" VerticalAlignment="Center" />
+            <TextBlock x:Name="StatusText" Grid.Column="1" Text="Ready (Read-Only)" FontSize="12"
+                       Foreground="{StaticResource TextMuted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- KPI Summary Cards -->
+        <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,12">
+            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,10,0">
+                <StackPanel>
+                    <TextBlock Text="MOD ARCHIVES SCANNED" FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                    <TextBlock x:Name="KpiModsText" Text="—" FontSize="22" FontWeight="Bold" Margin="0,4,0,0" />
+                    <TextBlock x:Name="KpiModsSubText" Text="Run audit or usage scan" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,10,0">
+                <StackPanel>
+                    <TextBlock Text="ERRORS / CONFLICTS" FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                    <TextBlock x:Name="KpiErrorsText" Text="—" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentRed}" Margin="0,4,0,0" />
+                    <TextBlock x:Name="KpiPluginsSubText" Text="Plugins &amp; patchers" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,10,0">
+                <StackPanel>
+                    <TextBlock Text="UNUSED MODS (SAFE*)" FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                    <TextBlock x:Name="KpiUnusedText" Text="—" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentAmber}" Margin="0,4,0,0" />
+                    <TextBlock x:Name="KpiUnusedSubText" Text="Excludes Shaders/Uncensors/Maps" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14">
+                <StackPanel>
+                    <TextBlock Text="ACTIVE MOD PROFILE" FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                    <TextBlock x:Name="KpiProfileText" Text="Standard" FontSize="20" FontWeight="Bold" Foreground="#3FB950" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="KpiSavingsSubText" Text="Audit savings: —" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- Main Tabs -->
+        <TabControl x:Name="MainTabControl" Grid.Row="3">
+            <!-- Tab 1: Health Audit -->
+            <TabItem Header="Health Audit (Doctor)">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                            <ComboBox x:Name="SeverityFilterBox" Width="185" Margin="0,0,10,0" SelectedIndex="0" SelectionChanged="FilterChanged">
+                                <ComboBoxItem Content="All (Hide Info)" />
+                                <ComboBoxItem Content="All (Include Info)" />
+                                <ComboBoxItem Content="Errors Only" />
+                                <ComboBoxItem Content="Warnings Only" />
+                                <ComboBoxItem Content="Safe Quarantine Only" />
+                            </ComboBox>
+                            <TextBox x:Name="SearchBox" Width="260" ToolTip="Filter by rule, GUID, or file name" TextChanged="FilterChanged" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Select Safe Fixes" Margin="0,0,8,0" Click="SelectSafeFixes_Click" />
+                            <Button Content="Clear Selection" Click="ClearSelection_Click" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.45*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="4">
+                            <DataGrid x:Name="FindingsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                      Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                                      RowBackground="{StaticResource BgCard}" AlternatingRowBackground="{StaticResource BgRowAlt}"
+                                      BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#222834"
+                                      HeadersVisibility="Column" SelectionMode="Single" CanUserAddRows="False"
+                                      SelectionChanged="FindingsGrid_SelectionChanged">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="#1C222D" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="Padding" Value="10,8" />
+                                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.CellStyle>
+                                    <Style TargetType="DataGridCell">
+                                        <Setter Property="Padding" Value="8,6" />
+                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGrid.CellStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Rule" Binding="{Binding RuleId}" Width="76" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="78" />
+                                    <DataGridTextColumn Header="Finding" Binding="{Binding Title}" Width="*" />
+                                    <DataGridTextColumn Header="Safe Q." Binding="{Binding SelectedSummary}" Width="70" />
+                                    <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="88" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock x:Name="DetailTitleText" Grid.Row="0" Text="Select a finding to inspect targets" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DetailSummaryText" Grid.Row="1" Text="Keep / Quarantine / Manual Review roles are shown per file below." FontSize="12.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,6,0,10" />
+
+                                <Border Grid.Row="2" Background="#11161F" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                                    <TextBlock x:Name="DetailActionText" Text="Suggested action will appear here." FontSize="12" TextWrapping="Wrap" />
+                                </Border>
+
+                                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="TargetsItemsControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#11151D" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                  IsEnabled="{Binding CanSelect}" VerticalAlignment="Top" Margin="0,2,10,0"
+                                                                  Click="TargetCheckBox_Click" />
+
+                                                        <StackPanel Grid.Column="1">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding RoleBadge}" FontWeight="Bold" FontSize="11" Foreground="{Binding RoleBrush}" Margin="0,0,8,0" />
+                                                                <TextBlock Text="{Binding SizeDisplay}" FontSize="11" Foreground="{StaticResource TextMuted}" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                            <TextBlock Text="{Binding FilePath}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                            <TextBlock Text="{Binding Note}" FontSize="11" Foreground="#79C0FF" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Mod Cleaner -->
+            <TabItem Header="Mod Cleaner (Used/Unused)">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                            <ComboBox x:Name="UsageFilterBox" Width="230" Margin="0,0,10,0" SelectedIndex="0" SelectionChanged="UsageFilterChanged">
+                                <ComboBoxItem Content="Unused Only (Hide Protected)" />
+                                <ComboBoxItem Content="Unused Only (Include Protected)" />
+                                <ComboBoxItem Content="Used Mods Only" />
+                                <ComboBoxItem Content="All Mods" />
+                            </ComboBox>
+                            <ComboBox x:Name="CategoryFilterBox" Width="170" Margin="0,0,10,0" SelectedIndex="0" SelectionChanged="UsageFilterChanged">
+                                <ComboBoxItem Content="All Categories" />
+                                <ComboBoxItem Content="CharacterAndClothes" />
+                                <ComboBoxItem Content="Studio" />
+                                <ComboBoxItem Content="Map" />
+                                <ComboBoxItem Content="Shader" />
+                                <ComboBoxItem Content="Uncensor" />
+                                <ComboBoxItem Content="Other" />
+                            </ComboBox>
+                            <TextBox x:Name="UsageSearchBox" Width="230" ToolTip="Search GUID, author, or zipmod path" TextChanged="UsageFilterChanged" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Select Visible Unused (Top 50)" Margin="0,0,8,0" Click="SelectTopUnused_Click" />
+                            <Button Content="Clear Unused Selection" Click="ClearUnusedSelection_Click" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.6*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="0.9*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="4">
+                            <DataGrid x:Name="UsageGrid" AutoGenerateColumns="False" IsReadOnly="False"
+                                      Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                                      RowBackground="{StaticResource BgCard}" AlternatingRowBackground="{StaticResource BgRowAlt}"
+                                      BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#222834"
+                                      HeadersVisibility="Column" SelectionMode="Single" CanUserAddRows="False"
+                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                      SelectionChanged="UsageGrid_SelectionChanged">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="#1C222D" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="Padding" Value="10,8" />
+                                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Q." Width="42">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Click="UsageCheckBox_Click" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" IsReadOnly="True" Width="88" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" IsReadOnly="True" Width="118" />
+                                    <DataGridTextColumn Header="Category" Binding="{Binding Category}" IsReadOnly="True" Width="130" />
+                                    <DataGridTextColumn Header="Mod Archive" Binding="{Binding RelativePath}" IsReadOnly="True" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="1*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="1*" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock x:Name="UsageDetailTitle" Grid.Row="0" Text="Select a mod to inspect references" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="UsageDetailMeta" Grid.Row="1" Text="Run 'Scan Card/Mod Usage' to cross-reference UserData against mods." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,8" />
+
+                                <ListBox x:Name="UsageRefsList" Grid.Row="2" Background="#11151D" Foreground="{StaticResource TextPrimary}"
+                                         BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" FontSize="11.5" Margin="0,0,0,10" />
+
+                                <TextBlock x:Name="MissingLibraryHeader" Grid.Row="3" Text="Missing GUIDs Across UserData (0)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}" Margin="0,0,0,6" />
+                                <ListBox x:Name="LibraryMissingGuidsList" Grid.Row="4" Background="#11151D" Foreground="#FFA198"
+                                         BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" FontSize="11.5" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Missing Mod Checker + 1-Click Scene Suitcase Packer -->
+            <TabItem Header="Drop PNG &amp; Suitcase Packer">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border x:Name="DropZoneBorder" Grid.Row="0" AllowDrop="True"
+                            DragEnter="DropZone_DragEnter" Drop="DropZone_Drop"
+                            Background="#131923" BorderBrush="#388BFD" BorderThickness="1.5" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Width="72" Height="92" Background="#0D1117" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Margin="0,0,16,0">
+                                <Image x:Name="DroppedCardImage" Stretch="Uniform" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="DropTitleText" Text="Drag &amp; Drop any HS2 Character Card, Coordinate Card, or Studio Scene PNG here" FontSize="15" FontWeight="Bold" />
+                                <TextBlock x:Name="DropSubText" Text="Checks missing dependencies offline AND lets you pack the scene + its exact .zipmods into a portable .zip suitcase." FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Button Grid.Column="2" Content="Pick PNG..." Margin="10,0,8,0" VerticalAlignment="Center" Click="PickPngButton_Click" />
+                            <Button x:Name="CopyMissingButton" Grid.Column="3" Content="Copy Missing GUIDs" Margin="0,0,8,0" VerticalAlignment="Center" Click="CopyMissingButton_Click" />
+                            <Button x:Name="PackSuitcaseButton" Grid.Column="4" Content="Pack Suitcase (.zip)" Style="{StaticResource SafeActionButton}" VerticalAlignment="Center" Click="PackSuitcaseButton_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="1.25*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="MissingHeaderText" Grid.Row="0" Text="MISSING MOD GUIDs (0)" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentRed}" Margin="0,0,0,8" />
+                                <ListBox x:Name="CardMissingList" Grid.Row="1" Background="#11151D" Foreground="#FFA198" BorderBrush="{StaticResource BorderSubtle}" FontSize="12.5" />
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="PresentHeaderText" Grid.Row="0" Text="INSTALLED MODS TO PACK (0)" FontSize="13" FontWeight="Bold" Foreground="#3FB950" Margin="0,0,0,8" />
+                                <DataGrid x:Name="CardPresentGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                          Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                                          RowBackground="{StaticResource BgCard}" AlternatingRowBackground="{StaticResource BgRowAlt}"
+                                          BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#222834"
+                                          HeadersVisibility="Column" CanUserAddRows="False">
+                                    <DataGrid.ColumnHeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader">
+                                            <Setter Property="Background" Value="#1C222D" />
+                                            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                            <Setter Property="Padding" Value="10,8" />
+                                            <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+                                        </Style>
+                                    </DataGrid.ColumnHeaderStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="GUID" Binding="{Binding Guid}" Width="180" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="Mod Archive" Binding="{Binding ModRelativePath}" Width="*" />
+                                        <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="82" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 4: Zero-Copy Profile Switcher -->
+            <TabItem Header="Profiles (Zero-Copy)">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Vault Status Banner -->
+                    <Border Grid.Row="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,0,0,10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock x:Name="ProfileStatusTitle" Text="Profile Vault: Not Initialized (Standard mods\ folder)" FontSize="14.5" FontWeight="Bold" />
+                                <TextBlock x:Name="ProfileStatusSub" Text="Zero-copy NTFS junctions + hard links require zero Admin rights and zero extra disk space." FontSize="12" Foreground="{StaticResource TextMuted}" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Content="Refresh" Margin="0,0,8,0" Click="RefreshProfiles_Click" />
+                                <Button x:Name="InitVaultButton" Content="Initialize Profile Vault" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="InitVault_Click" />
+                                <Button x:Name="RevertVaultButton" Content="Revert to Standard mods\" Click="RevertVault_Click" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Create New Profile Strip -->
+                    <Border Grid.Row="1" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                <TextBlock Text="New Profile:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+                                <TextBox x:Name="NewProfileNameBox" Width="190" Text="UsedOnly_Lean" Margin="0,0,10,0" />
+                                <ComboBox x:Name="NewProfilePresetBox" Width="210" SelectedIndex="0" Margin="0,0,10,0">
+                                    <ComboBoxItem Content="UsedOnly (Cards + Core)" />
+                                    <ComboBoxItem Content="LightweightHScene (No Studio)" />
+                                    <ComboBoxItem Content="StudioFocus (Studio + Chara)" />
+                                </ComboBox>
+                                <Button Content="Dry-Run Preview" Margin="0,0,8,0" Click="PreviewNewProfile_Click" />
+                                <Button x:Name="BuildProfileButton" Content="Create Zero-Copy Profile" Style="{StaticResource SafeActionButton}" Click="BuildProfile_Click" />
+                            </StackPanel>
+
+                            <Button x:Name="SwitchProfileButton" Content="Switch to Selected Profile (&lt;50ms)" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" Click="SwitchProfile_Click" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Existing Profiles Grid -->
+                    <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="4">
+                        <DataGrid x:Name="ProfilesGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                  Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                                  RowBackground="{StaticResource BgCard}" AlternatingRowBackground="{StaticResource BgRowAlt}"
+                                  BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#222834"
+                                  HeadersVisibility="Column" SelectionMode="Single" CanUserAddRows="False">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="#1C222D" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="Padding" Value="10,8" />
+                                    <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Active" Binding="{Binding ActiveBadge}" Width="75" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Profile Name" Binding="{Binding Name}" Width="210" FontWeight="SemiBold" />
+                                <DataGridTextColumn Header="Preset" Binding="{Binding Preset}" Width="140" />
+                                <DataGridTextColumn Header="Mods" Binding="{Binding ModCountDisplay}" Width="90" />
+                                <DataGridTextColumn Header="Logical Size" Binding="{Binding SizeDisplay}" Width="105" />
+                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 5: Quarantine Vault & Undo -->
+            <TabItem Header="Quarantine Vault &amp; Undo">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="All quarantined files are stored intact with SHA-256 verification and JSON undo manifests."
+                                   Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Refresh Vault" Margin="0,0,8,0" Click="RefreshVault_Click" />
+                            <Button x:Name="RestoreBatchButton" Content="1-Click Restore (Undo) Selected Batch"
+                                    Style="{StaticResource SafeActionButton}" Click="RestoreBatch_Click" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Grid.Row="1" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="4">
+                        <DataGrid x:Name="VaultGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                  Background="Transparent" Foreground="{StaticResource TextPrimary}"
+                                  RowBackground="{StaticResource BgCard}" AlternatingRowBackground="{StaticResource BgRowAlt}"
+                                  BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#222834"
+                                  HeadersVisibility="Column" SelectionMode="Single" CanUserAddRows="False">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="#1C222D" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="Padding" Value="10,8" />
+                                    <Setter Property="BorderThickness" Value="0,0,0,1" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Batch ID" Binding="{Binding BatchId}" Width="190" FontWeight="SemiBold" />
+                                <DataGridTextColumn Header="Created (Local)" Binding="{Binding CreatedDisplay}" Width="155" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding StatusDisplay}" Width="130" />
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeDisplay}" Width="95" />
+                                <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Bottom Action Bar -->
+        <Border Grid.Row="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+            <DockPanel>
+                <TextBlock x:Name="SelectionSummaryText" Text="Selected for Quarantine: 0 files (0.00 B)"
+                           VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="DryRunButton" Content="Dry-Run Preview" Margin="0,0,10,0" Click="DryRunPreview_Click" />
+                    <Button x:Name="QuarantineButton" Content="Quarantine Selected (Reversible)" Style="{StaticResource SafeActionButton}" Click="QuarantineSelected_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

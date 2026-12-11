@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HS2ModVault.Cli/HS2ModVault.Cli.csproj" />
+    <Project Path="src/HS2ModVault.Core/HS2ModVault.Core.csproj" />
+    <Project Path="src/HS2ModVault.Gui/HS2ModVault.Gui.csproj" />
+  </Folder>
+</Solution>

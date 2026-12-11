@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>IamaStarMan</Authors>
+    <Product>HS2 ModVault &amp; Dependency Doctor</Product>
+    <Description>Offline install auditor, card/scene dependency analyzer, zero-copy profile switcher, and scene suitcase packer for Honey Select 2 DX.</Description>
+    <RepositoryUrl>https://github.com/iamastarman60-creates/HS2-ModVault</RepositoryUrl>
+  </PropertyGroup>
+</Project>

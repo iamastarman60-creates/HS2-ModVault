@@ -1,0 +1,10 @@
+﻿bin/
+obj/
+release/
+.vs/
+*.user
+*.suo
+audit_report.json
+audit_report.md
+usage_report.json
+*_Suitcase.zip
